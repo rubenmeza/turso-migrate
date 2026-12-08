@@ -3,6 +3,7 @@ package storage
 import (
 	"database/sql"
 	"fmt"
+	"net/url"
 	"time"
 
 	_ "github.com/tursodatabase/libsql-client-go/libsql"
@@ -22,10 +23,9 @@ type Migration struct {
 
 // New creates a new TursoStorage instance
 func New(databaseURL, authToken string) (*TursoStorage, error) {
-	// Construct the connection string with auth token
-	connStr := databaseURL
-	if authToken != "" {
-		connStr = fmt.Sprintf("%s?authToken=%s", databaseURL, authToken)
+	connStr, err := connectionString(databaseURL, authToken)
+	if err != nil {
+		return nil, err
 	}
 
 	db, err := sql.Open("libsql", connStr)
@@ -41,6 +41,25 @@ func New(databaseURL, authToken string) (*TursoStorage, error) {
 	}
 
 	return storage, nil
+}
+
+// connectionString adds the auth token to the database URL as a query
+// parameter, keeping any parameters the URL already has (such as ?tls=0).
+func connectionString(databaseURL, authToken string) (string, error) {
+	if authToken == "" {
+		return databaseURL, nil
+	}
+
+	u, err := url.Parse(databaseURL)
+	if err != nil {
+		return "", fmt.Errorf("invalid database URL: %w", err)
+	}
+
+	query := u.Query()
+	query.Set("authToken", authToken)
+	u.RawQuery = query.Encode()
+
+	return u.String(), nil
 }
 
 // InitSchema creates the schema_migrations table if it doesn't exist
